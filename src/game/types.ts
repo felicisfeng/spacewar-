@@ -1,33 +1,25 @@
 import type { Vec } from "./math";
 
 export type PlayerId = 0 | 1;
-export type GamePhase = "intro" | "countdown" | "playing" | "round-end" | "match-end";
-export type WarpPhase = "idle" | "out" | "in";
+export type GamePhase = "intro" | "serve" | "rally" | "point-end" | "match-end";
 
-export interface Ship {
-  id: PlayerId;
-  position: Vec;
-  velocity: Vec;
-  angle: number;
-  alive: boolean;
-  fuel: number;
-  ammo: number;
-  fireCooldown: number;
-  warpCooldown: number;
-  warpUses: number;
-  warpPhase: WarpPhase;
-  warpTimer: number;
-  thrusting: boolean;
-}
-
-export interface Projectile {
-  id: number;
-  owner: PlayerId;
+export interface Ball {
   position: Vec;
   previousPosition: Vec;
   velocity: Vec;
-  age: number;
-  ttl: number;
+  radius: number;
+  active: boolean;
+  lastHitter: PlayerId | null;
+  bounceSide: PlayerId | null;
+  bounceCount: number;
+  trail: Vec[];
+}
+
+export interface PlayerState {
+  id: PlayerId;
+  aimAngle: number;
+  hitCooldown: number;
+  lastTiming: "idle" | "early" | "good" | "perfect" | "late";
 }
 
 export interface Particle {
@@ -37,22 +29,20 @@ export interface Particle {
   ttl: number;
   size: number;
   color: string;
-  kind: "spark" | "smoke" | "warp";
 }
 
 export interface PlayerHud {
-  alive: boolean;
-  fuel: number;
-  ammo: number;
-  hyperspaceRisk: number;
+  angle: number;
+  canHit: boolean;
+  timing: PlayerState["lastTiming"];
 }
 
 export interface GameSnapshot {
   phase: GamePhase;
   paused: boolean;
-  round: number;
-  roundTime: number;
   scores: readonly [number, number];
+  server: PlayerId;
+  rallyHits: number;
   players: readonly [PlayerHud, PlayerHud];
   message: string;
   eyebrow: string;

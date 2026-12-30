@@ -1,6 +1,6 @@
 export type Player = 1 | 2;
 
-export type PlayerAction = "left" | "right" | "thrust" | "fire" | "hyperspace";
+export type PlayerAction = "aimUp" | "aimDown" | "hit";
 
 type ActionKey = `${Player}:${PlayerAction}`;
 
@@ -10,27 +10,17 @@ interface ActionBinding {
 }
 
 const KEY_BINDINGS: Readonly<Record<string, ActionBinding>> = {
-  KeyA: { player: 1, action: "left" },
-  KeyD: { player: 1, action: "right" },
-  KeyW: { player: 1, action: "thrust" },
-  Space: { player: 1, action: "fire" },
-  ShiftLeft: { player: 1, action: "hyperspace" },
-  ArrowLeft: { player: 2, action: "left" },
-  ArrowRight: { player: 2, action: "right" },
-  ArrowUp: { player: 2, action: "thrust" },
-  Enter: { player: 2, action: "fire" },
-  ShiftRight: { player: 2, action: "hyperspace" },
+  KeyW: { player: 1, action: "aimUp" },
+  KeyS: { player: 1, action: "aimDown" },
+  Space: { player: 1, action: "hit" },
+  ArrowUp: { player: 2, action: "aimUp" },
+  ArrowDown: { player: 2, action: "aimDown" },
+  Enter: { player: 2, action: "hit" },
 };
 
 const PAUSE_CODES = new Set(["Escape", "KeyP"]);
-const EDGE_ACTIONS = new Set<PlayerAction>(["fire", "hyperspace"]);
-const VALID_ACTIONS = new Set<PlayerAction>([
-  "left",
-  "right",
-  "thrust",
-  "fire",
-  "hyperspace",
-]);
+const EDGE_ACTIONS = new Set<PlayerAction>(["hit"]);
+const VALID_ACTIONS = new Set<PlayerAction>(["aimUp", "aimDown", "hit"]);
 
 function actionKey(player: Player, action: PlayerAction): ActionKey {
   return `${player}:${action}`;
@@ -94,20 +84,21 @@ export class InputManager {
     this.document.addEventListener("pointerup", this.handlePointerEnd);
     this.document.addEventListener("pointercancel", this.handlePointerEnd);
     this.document.addEventListener("lostpointercapture", this.handlePointerEnd, true);
+    this.document.addEventListener("click", this.handleSyntheticClick);
   }
 
   isDown(player: Player, action: PlayerAction): boolean {
     return this.actionSources.has(actionKey(player, action));
   }
 
-  /** Alias useful at call sites that read like `input.action(1, "thrust")`. */
+  /** Alias useful at call sites that read like `input.action(1, "aimUp")`. */
   action(player: Player, action: PlayerAction): boolean {
     return this.isDown(player, action);
   }
 
   /**
-   * Consumes a press edge. Only fire and hyperspace are edge-triggered;
-   * movement actions should be queried with isDown().
+   * Consumes a press edge. Only hit is edge-triggered;
+   * aim actions should be queried with isDown().
    */
   consume(player: Player, action: PlayerAction): boolean {
     if (!EDGE_ACTIONS.has(action)) {
@@ -155,6 +146,7 @@ export class InputManager {
     this.document.removeEventListener("pointerup", this.handlePointerEnd);
     this.document.removeEventListener("pointercancel", this.handlePointerEnd);
     this.document.removeEventListener("lostpointercapture", this.handlePointerEnd, true);
+    this.document.removeEventListener("click", this.handleSyntheticClick);
     this.clear();
   }
 
@@ -234,6 +226,8 @@ export class InputManager {
     }
 
     event.preventDefault();
+    // A point reset clears held sources while the OS may still be repeating a hit key.
+    if (event.repeat && EDGE_ACTIONS.has(binding.action)) return;
     this.activateSource(`keyboard:${event.code}`, binding.player, binding.action);
   };
 
@@ -291,6 +285,27 @@ export class InputManager {
     }
 
     this.deactivateSource(`pointer:${event.pointerId}`);
+  };
+
+  /** Supports keyboard, switch-control, and assistive-technology activation of touch buttons. */
+  private readonly handleSyntheticClick = (event: MouseEvent): void => {
+    if (event.detail !== 0 || !(event.target instanceof Element)) return;
+    const control = event.target.closest<HTMLElement>("[data-player][data-action]");
+    if (!control || control.matches(":disabled")) return;
+
+    const actionValue = control.getAttribute("data-action");
+    if (actionValue === "pause") {
+      this.pausePending = true;
+      return;
+    }
+
+    const player = parsePlayer(control.getAttribute("data-player"));
+    const action = parseAction(actionValue);
+    if (!player || !action) return;
+
+    const source = `activation:${player}:${action}`;
+    this.activateSource(source, player, action);
+    this.window.setTimeout(() => this.deactivateSource(source), 110);
   };
 
   private readonly handleBlur = (): void => {
